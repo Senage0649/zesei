@@ -505,3 +505,97 @@ test.describe.serial('是正写真帳', () => {
     expect(counts).toEqual({ drawings: 0, items: 0, projects: 1 });
   });
 });
+
+test.describe.serial('1つの箇所に複数の項目（枝番）', () => {
+  test('追加・切替・共通項目・削除・一覧・PDF・バックアップ名', async ({ browser }, info) => {
+    base = base || info.project.use.baseURL;
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const pg = await c.newPage();
+    pg.on('pageerror', e => console.log('pageerror:', e.message));
+    await pg.goto('/');
+    await addProject(pg, '枝番現場');
+    await pg.setInputFiles('#fileDrawing', { name: '平面図.pdf', mimeType: 'application/pdf', buffer: await makePdf(1) });
+    await expect(pg.locator('#toast')).toContainText('取り込みました', { timeout: 60000 });
+    expect(await placeItem(pg, 's', 0.3, 0.3)).toBe('指摘 No.1');
+    await pg.fill('.sheet input[type=text]', '2F 機械室');
+    await pg.fill('.sheet textarea', 'アース線の未接続');
+    // 同じ箇所に追加
+    await pg.click('#addSub');
+    await expect(pg.locator('.sheet h2')).toHaveText('指摘 No.1-2');
+    await expect(pg.locator('.sheet input[type=text]')).toHaveValue('2F 機械室');
+    await expect(pg.locator('.sheet textarea')).toHaveValue('');
+    await pg.fill('.sheet textarea', '盤の扉の表示ラベル不足');
+    await pickPhoto(pg, 'after', await makeJpeg(pg, 'A2', '#3a5'), 'a2.jpg');
+    await expect(pg.locator('.sheet .chk input')).toBeChecked();
+    await pg.click('#addSub');
+    await expect(pg.locator('.sheet h2')).toHaveText('指摘 No.1-3');
+    await expect(pg.locator('.sub:not(.add)')).toHaveCount(3);
+    // 切替
+    await pg.click('.sub[data-sub="1"]');
+    await expect(pg.locator('.sheet h2')).toHaveText('指摘 No.1-1');
+    await expect(pg.locator('.sheet textarea')).toHaveValue('アース線の未接続');
+    // 場所は共通
+    await pg.fill('.sheet input[type=text]', '2F 機械室B');
+    await closeSheet(pg);
+    // ピンは1つ、件数バッジ3、未済があるので赤
+    await expect(pg.locator('.pin')).toHaveCount(1);
+    await expect(pg.locator('.pin .cnt')).toHaveText('3');
+    await expect(pg.locator('.pin.done')).toHaveCount(0);
+    // 別の指摘は No.2
+    expect(await placeItem(pg, 's', 0.6, 0.6)).toBe('指摘 No.2');
+    await closeSheet(pg);
+    // ピンを開くと未済の最初の項目
+    await pg.click('.pin >> nth=0');
+    await expect(pg.locator('.sheet h2')).toHaveText(/指摘 No\.(1-1|2)/);
+    await closeSheet(pg);
+    // 一覧
+    await pg.click('#tabs button[data-tab=list]');
+    await expect(pg.locator('#cntS .num')).toHaveText('3 / 4件');
+    await expect(pg.locator('.card .t1')).toHaveText([/No\.1-1$/, /No\.1-2$/, /No\.1-3$/, /No\.2$/]);
+    await expect(pg.locator('.card .t2').nth(2)).toContainText('2F 機械室B');
+    // 1-3 を削除すると残りは 1-1, 1-2
+    await pg.click('.card >> nth=2');
+    await pg.click('.sheet button:has-text("この項目を削除")');
+    await expect(pg.locator('.modal .msg')).toContainText('枝番を振り直します');
+    await pg.click('.modal [data-ok]');
+    await expect(pg.locator('.sheet h2')).toHaveText('指摘 No.1-1');
+    await closeSheet(pg);
+    await expect(pg.locator('.card .t1')).toHaveText([/No\.1-1$/, /No\.1-2$/, /No\.2$/]);
+    // 1-1 を削除すると 1 だけ（枝番なし表示）
+    await pg.click('.card >> nth=0');
+    await pg.click('.sheet button:has-text("この項目を削除")');
+    await pg.click('.modal [data-ok]');
+    await expect(pg.locator('.sheet h2')).toHaveText('指摘 No.1');
+    await expect(pg.locator('.sheet textarea')).toHaveValue('盤の扉の表示ラベル不足');
+    await pg.click('#addSub');
+    await expect(pg.locator('.sheet h2')).toHaveText('指摘 No.1-2');
+    // 種別を変えると箇所ごと更新工事に
+    await pg.selectOption('.sheet select', 'u');
+    await expect(pg.locator('.sheet h2')).toHaveText('更新工事 No.1-2');
+    await closeSheet(pg);
+    await pg.click('#tabs button[data-tab=list]');
+    await expect(pg.locator('#cntU .num')).toHaveText('1 / 2件');
+    await expect(pg.locator('#cntS .num')).toHaveText('1 / 1件');
+    // PDF：写真ページに枝番、図面のピンは1つ
+    await pg.click('#tabs button[data-tab=pdf]');
+    await pg.click('.seg[data-name=kind] button[data-v=u]');
+    await expect(pg.locator('#pdfSummary')).toContainText('出力：2件　写真ページ 1枚＋図面ページ 1枚');
+    await pg.click('#pdfMake');
+    await expect(pg.locator('#pdfShare')).toBeVisible({ timeout: 60000 });
+    const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#pdfShare')]);
+    await dl.saveAs(info.outputPath('sub.pdf'));
+    // バックアップの写真名
+    await pg.click('#tabs button[data-tab=data]');
+    await pg.click('#backupMake');
+    await expect(pg.locator('#backupShare')).toBeVisible({ timeout: 60000 });
+    const [dz] = await Promise.all([pg.waitForEvent('download'), pg.click('#backupShare')]);
+    const zp = info.outputPath('sub.zip'); await dz.saveAs(zp);
+    const names = await pg.evaluate(async b64 => {
+      await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'lib/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
+      return Object.keys((await JSZip.loadAsync(b64, { base64: true })).files);
+    }, fs.readFileSync(zp).toString('base64'));
+    expect(names).toContain('写真/枝番現場/更新001-1_更新後.jpg');
+    expect((await blobAudit(pg)).orphans).toBe(0);
+    await c.close();
+  });
+});

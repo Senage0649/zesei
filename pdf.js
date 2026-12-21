@@ -1,7 +1,7 @@
 // PDF出力：canvas に描いて JPEG にし、jsPDF の A4 に全面で貼る（日本語フォントは埋め込まない）
 import { $, h, toast, errMsg, loadScript, loadImage, canvasToBlob, freeCanvas, fmtDate, pad3, ymd, safeName, shareOrDownload } from './util.js';
 import * as db from './db.js';
-import { state, KIND, onChange, sortItems, drawingName, pref } from './store.js';
+import { state, KIND, onChange, sortItems, drawingName, pref, gid, subOf, groupSizes } from './store.js';
 
 const PW = 1240, PH = 1754; // A4縦 150dpi
 const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","Yu Gothic",Meiryo,"WenQuanYi Zen Hei",sans-serif';
@@ -133,6 +133,7 @@ function subLine() {
 }
 
 async function photoPage(items, pageNo, total) {
+  const sizes = groupSizes(state.items);
   const [c, x] = newCanvas(PW, PH);
   header(x, PW, pageNo, total, subLine());
   const m = 60, top = 160, bottom = PH - 50;
@@ -150,7 +151,7 @@ async function photoPage(items, pageNo, total) {
     x.fillStyle = '#fff'; x.fillText(band, m + 14, y + 26);
     // No・場所・図面名
     font(x, 28, true); x.fillStyle = '#111';
-    const no = `No.${pad3(it.no)}`;
+    const no = `No.${pad3(it.no)}` + ((sizes.get(gid(it)) || 1) > 1 ? `-${subOf(it)}` : '');
     x.fillText(no, m + bw + 14, y + 29);
     const nx = m + bw + 14 + x.measureText(no).width + 20;
     const dn = '図面：' + drawingName(it.drawingId) + (it.page ? `（${it.page + 1}頁）` : '');
@@ -202,9 +203,14 @@ async function mapPage(key, list, pageNo, total) {
     const im = await loadImage(b);
     const r = drawContain(x, im, area.x, area.y, area.w, area.h);
     x.strokeStyle = '#999'; x.lineWidth = 1; x.strokeRect(r.x, r.y, r.w, r.h);
-    const pins = list.filter(i => i.drawingId === did && (i.page || 0) === +pg);
+    // 1つの箇所に複数項目があってもピンは1つ（色：出力対象がすべて済みなら緑）
+    const groups = new Map();
+    for (const i of list) if (i.drawingId === did && (i.page || 0) === +pg) {
+      if (!groups.has(gid(i))) groups.set(gid(i), { ...i, done: true });
+      if (!i.done) groups.get(gid(i)).done = false;
+    }
     const R = 22;
-    for (const it of pins) {
+    for (const it of groups.values()) {
       const px = r.x + it.x * r.w, py = r.y + it.y * r.h;
       x.fillStyle = it.done ? GREEN : RED; x.strokeStyle = '#fff'; x.lineWidth = 3;
       x.beginPath();

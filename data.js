@@ -1,7 +1,7 @@
 // データタブ：バックアップ（ZIP・無圧縮）と復元、保存状況
 import { $, h, toast, errMsg, confirmDialog, loadScript, fmtDateTime, pad3, ymd, safeName, shareOrDownload } from './util.js';
 import * as db from './db.js';
-import { state, KIND, pref, loadProjects } from './store.js';
+import { state, KIND, pref, loadProjects, gid, subOf, groupSizes } from './store.js';
 
 let zipResult = null;
 export const BACKUP_DAYS = 14;
@@ -84,10 +84,11 @@ async function makeBackup(btn) {
     for (const d of drawings) d.pages.forEach((pg, i) => {
       if (pg.a && !files[pg.a]) { files[pg.a] = uniq(`図面/${pname(d.projectId)}/${safeName(d.name)}_${i + 1}頁.jpg`); plan.push(pg.a); }
     });
+    const sizes = groupSizes(items);
     for (const it of items) for (const slot of ['before', 'after']) {
       const p = it[slot]; if (!p) continue;
       const K = KIND[it.kind] || KIND.s;
-      if (p.a && !files[p.a]) { files[p.a] = uniq(`写真/${pname(it.projectId)}/${K.unit}${pad3(it.no)}_${K[slot]}.jpg`); plan.push(p.a); }
+      if (p.a && !files[p.a]) { files[p.a] = uniq(`写真/${pname(it.projectId)}/${K.unit}${pad3(it.no)}${sizes.get(gid(it)) > 1 ? '-' + subOf(it) : ''}_${K[slot]}.jpg`); plan.push(p.a); }
       if (p.t && !files[p.t]) { files[p.t] = uniq(`_縮小/${p.t}.jpg`); plan.push(p.t); }
     }
     let i = 0, missing = 0;

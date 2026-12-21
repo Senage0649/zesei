@@ -1,6 +1,6 @@
 // Service Worker：アプリ本体と lib をキャッシュし、圏外でも動かす
 // アプリを更新したら VERSION を変えること（古いキャッシュは削除される）
-const VERSION = "zesei-v1";
+const VERSION = "zesei-v2";
 const CORE = ["./", "index.html", "app.js", "db.js", "util.js", "store.js", "viewer.js", "sheet.js", "camera.js", "list.js", "pdf.js", "data.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 const LIBS = [
   "lib/pdf.min.js",

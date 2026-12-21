@@ -1,7 +1,7 @@
 // 図面タブ：図面の取込、ビューア（移動・拡大縮小）、ピン
 import { $, h, toast, errMsg, confirmDialog, inputDialog, menuDialog, loadScript, loadImage, canvasToBlob, freeCanvas, resizeToJpeg } from './util.js';
 import * as db from './db.js';
-import { state, KIND, onChange, currentDrawing, selectDrawing, addDrawing, renameDrawing, deleteDrawing, addItem, saveItem } from './store.js';
+import { state, KIND, onChange, currentDrawing, selectDrawing, addDrawing, renameDrawing, deleteDrawing, addItem, setGroupFields, groupOf, gid } from './store.js';
 import { openSheet } from './sheet.js';
 
 const MAX_SIDE = 4000;
@@ -127,17 +127,25 @@ function zoomAt(k, cx, cy) {
   clamp(); apply();
 }
 
-export function pinEl(it) {
-  const e = h('div', { class: `pin ${it.kind}${it.done ? ' done' : ''}`, 'data-id': it.id, text: it.no, title: `${KIND[it.kind].name} No.${it.no}` });
+// 1つの箇所（ピン）に項目が複数あれば、件数を右上に出す。すべて済みなら緑
+export function pinEl(g) {
+  const it = g[0];
+  const done = g.every(i => i.done);
+  const e = h('div', { class: `pin ${it.kind}${done ? ' done' : ''}`, 'data-id': it.id, 'data-gid': gid(it), title: `${KIND[it.kind].name} No.${it.no}` }, String(it.no));
+  if (g.length > 1) e.append(h('span', { class: 'cnt', text: g.length }));
   return e;
 }
 
 function renderPins() {
   const d = currentDrawing();
   if (!d) { pinsEl.replaceChildren(); return; }
-  const list = state.items.filter(i => i.drawingId === d.id && (i.page || 0) === state.page)
-    .sort((a, b) => (a.done - b.done) || (a.kind < b.kind ? 1 : -1) || b.no - a.no);
-  pinsEl.replaceChildren(...list.map(pinEl));
+  const groups = new Map();
+  for (const i of state.items) if (i.drawingId === d.id && (i.page || 0) === state.page) {
+    if (!groups.has(gid(i))) groups.set(gid(i), groupOf(i));
+  }
+  const list = [...groups.values()].map(g => ({ g, done: g.every(i => i.done) }))
+    .sort((a, b) => (a.done - b.done) || (a.g[0].kind < b.g[0].kind ? 1 : -1) || b.g[0].no - a.g[0].no);
+  pinsEl.replaceChildren(...list.map(x => pinEl(x.g)));
   positionPins();
 }
 
@@ -226,8 +234,7 @@ async function onTap(e, pinTarget) {
         const it = await addItem(m.kind, x, y);
         openSheet(it);
       } else if (m.type === 'move') {
-        m.item.x = x; m.item.y = y; m.item.drawingId = state.drawingId; m.item.page = state.page;
-        await saveItem(m.item);
+        await setGroupFields(m.item, { x, y, drawingId: state.drawingId, page: state.page });
         toast('ピンを移動しました', 'ok');
         openSheet(m.item);
       }
@@ -236,7 +243,7 @@ async function onTap(e, pinTarget) {
   }
   if (pinTarget) {
     const it = state.items.find(i => i.id === pinTarget.dataset.id);
-    if (it) openSheet(it);
+    if (it) { const g = groupOf(it); openSheet(g.find(i => !i.done) || g[0]); }
   }
 }
 
@@ -252,7 +259,7 @@ function setMode(m) {
   $('#modeBar').classList.toggle('hidden', !m);
   if (m) $('#modeText').textContent = m.type === 'place'
     ? `図面をタップして${m.kind === 's' ? '指摘' : '更新箇所'}の位置を指定`
-    : `${KIND[m.item.kind].unit} No.${m.item.no} の移動先をタップ`;
+    : `${KIND[m.item.kind].unit} No.${m.item.no} のピンの移動先をタップ`;
 }
 
 // 項目シートの「ピンを移動」から
@@ -275,7 +282,7 @@ export function showItem(it, zoom = true) {
       V.tx = vw / 2 - it.x * V.w * V.s; V.ty = vh / 2 - it.y * V.h * V.s;
       clamp(); apply();
     }
-    const pe = pinsEl.querySelector(`[data-id="${it.id}"]`);
+    const pe = pinsEl.querySelector(`[data-gid="${gid(it)}"]`);
     if (pe) { pe.classList.remove('hl'); void pe.offsetWidth; pe.classList.add('hl'); }
   };
   const key = d.id + ':' + Math.min(it.page || 0, d.pages.length - 1);

@@ -66,6 +66,14 @@ section.tab.pad{padding:12px 12px calc(var(--sab) + 24px)}
 .pin.s{border-radius:50%}
 .pin.u{border-radius:7px}
 .pin.done{background:var(--green)}
+.pin .cnt{position:absolute;right:-9px;top:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#1d1d1f;color:#fff;font-size:11px;line-height:17px;text-align:center;border:1.5px solid #fff}
+.subs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.sub{border:1px solid var(--line);background:#fff;border-radius:18px;padding:6px 12px;font-size:14px;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
+.sub.done{color:var(--green)}
+.sub.on{background:var(--red);border-color:var(--red);color:#fff}
+.sub.on.done{background:var(--green);border-color:var(--green)}
+.sub.add{color:var(--ink);font-weight:400;border-style:dashed}
+.subs-lbl{display:block;margin:12px 0 6px;font-size:13px;color:var(--sub);font-weight:600}
 .pin.hl{animation:hl 1.2s ease-out 2}
 @keyframes hl{0%{box-shadow:0 0 0 0 rgba(255,200,0,.95)}100%{box-shadow:0 0 0 22px rgba(255,200,0,0)}}
 .zoom{position:absolute;right:10px;bottom:calc(var(--sab) + 12px);display:flex;flex-direction:column;gap:6px;z-index:2}

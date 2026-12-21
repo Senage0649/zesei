@@ -123,9 +123,28 @@ export async function deleteDrawing(d) {
 }
 
 // ---- 項目 ----
-export function nextNo(kind, exceptId) {
+// ---- 箇所（ピン）と枝番 ----
+// 同じ pinId の項目は1つのピンにまとまり、No と場所・位置・種別を共有する（枝番 sub で区別）
+export const gid = it => it.pinId || it.id;
+export const subOf = it => it.sub || 1;
+export function groupOf(it, list = state.items) {
+  const g = gid(it);
+  return list.filter(i => gid(i) === g).sort((a, b) => subOf(a) - subOf(b));
+}
+export function groupSizes(list) {
+  const m = new Map();
+  for (const i of list) m.set(gid(i), (m.get(gid(i)) || 0) + 1);
+  return m;
+}
+// 表示用の番号：1つだけなら「3」、複数なら「3-1」
+export function label(it, sizes) {
+  const n = sizes ? sizes.get(gid(it)) : groupOf(it).length;
+  return n > 1 ? `${it.no}-${subOf(it)}` : String(it.no);
+}
+
+export function nextNo(kind, exceptGid) {
   let m = 0;
-  for (const it of state.items) if (it.kind === kind && it.id !== exceptId) m = Math.max(m, it.no || 0);
+  for (const it of state.items) if (it.kind === kind && gid(it) !== exceptGid) m = Math.max(m, it.no || 0);
   return m + 1;
 }
 
@@ -137,6 +156,7 @@ export async function addItem(kind, x, y) {
     x, y, kind, no: nextNo(kind), place: '', note: '', before: null, after: null, done: false,
     createdAt: now, updatedAt: now,
   };
+  it.pinId = it.id; it.sub = 1;
   await db.put('items', it);
   state.items.push(it);
   emit('items');
@@ -149,9 +169,47 @@ export async function saveItem(it) {
   emit('items');
 }
 
+// 同じ箇所の項目をまとめて保存
+export async function saveGroup(it) {
+  const now = Date.now();
+  const g = groupOf(it);
+  for (const i of g) i.updatedAt = now;
+  await db.batch(g.map(i => ({ store: 'items', put: i })));
+  emit('items');
+}
+
+// 共有する項目（場所・位置・種別・No）を箇所の全項目に反映して保存
+export async function setGroupFields(it, fields) {
+  for (const i of groupOf(it)) Object.assign(i, fields);
+  await saveGroup(it);
+}
+
+// 同じ箇所に項目を追加（枝番を振る）
+export async function addSub(base) {
+  await db.askPersist();
+  const g = groupOf(base);
+  const now = Date.now();
+  const it = {
+    id: db.uid(), projectId: base.projectId, drawingId: base.drawingId, page: base.page || 0,
+    x: base.x, y: base.y, kind: base.kind, no: base.no, place: base.place || '', note: '',
+    before: null, after: null, done: false, createdAt: now, updatedAt: now,
+    pinId: gid(base), sub: Math.max(...g.map(subOf)) + 1,
+  };
+  const ops = [{ store: 'items', put: it }];
+  // 古いデータ（pinId/sub 無し）にも付けておく
+  for (const i of g) if (!i.pinId || !i.sub) { i.pinId = gid(base); i.sub = subOf(i); ops.push({ store: 'items', put: i }); }
+  await db.batch(ops);
+  state.items.push(it);
+  emit('items');
+  return it;
+}
+
 export async function deleteItem(it) {
   const ops = db.itemBlobIds(it).map(b => ({ store: 'blobs', del: b }));
   ops.push({ store: 'items', del: it.id });
+  // 残りの枝番を 1 から振り直す
+  const rest = groupOf(it).filter(i => i.id !== it.id);
+  rest.forEach((i, k) => { if (subOf(i) !== k + 1 || !i.pinId) { i.sub = k + 1; i.pinId = gid(it); ops.push({ store: 'items', put: i }); } });
   await db.batch(ops);
   state.items = state.items.filter(i => i.id !== it.id);
   emit('items');
@@ -192,7 +250,7 @@ export async function removePhoto(it, slot) {
 }
 
 export function sortItems(list) {
-  return list.slice().sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 's' ? -1 : 1) || a.no - b.no);
+  return list.slice().sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 's' ? -1 : 1) || a.no - b.no || subOf(a) - subOf(b));
 }
 
 export function drawingName(id) { const d = state.drawings.find(x => x.id === id); return d ? d.name : '（図面なし）'; }
