@@ -1,0 +1,21 @@
+{
+  "name": "zesei",
+  "version": "1.0.0",
+  "description": "是正写真帳（ビルド不要。npmはテスト用）",
+  "directories": {
+    "lib": "lib"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "serve": "node tests/server.mjs",
+    "icons": "node tools/make-icons.mjs"
+  },
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "pdf-lib": "^1.17.1"
+  },
+  "private": true,
+  "type": "module"
+}

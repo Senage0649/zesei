@@ -1,0 +1,16 @@
+{
+  "name": "是正写真帳",
+  "short_name": "是正写真帳",
+  "description": "指摘事項の是正前・是正後、更新工事の更新前・更新後の写真を図面と紐づけて管理し、A4のPDF写真帳を作る個人用アプリ",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#cf3127",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
